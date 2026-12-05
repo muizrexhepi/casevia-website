@@ -65,7 +65,7 @@ export function sendBlock(input: {
     input.provider === "resend" &&
     !["requested", "opted_in"].includes(input.eligibility)
   )
-    return "Resend requires requested or opted-in communication";
+    return "Resend can send only when this recipient requested contact or opted in. Record their permission in the lead details. Approving a draft does not record recipient permission.";
   if (
     input.provider === "prospecting" &&
     (!input.authorized || input.eligibility !== "prospecting_eligible")

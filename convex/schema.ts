@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { currency, tailorClient, tailorOrder, tailorPayment } from "./tailorFields";
 import {
   leadFields,
   draftFields,
@@ -12,6 +13,16 @@ import {
   usageFields,
 } from "./validators";
 export default defineSchema({
+  tailorOperators: defineTable({ username: v.string() }).index("by_username", ["username"]),
+  tailorClients: defineTable(tailorClient).searchIndex("search_text", { searchField: "searchText" }),
+  tailorOrders: defineTable(tailorOrder).index("by_clientId", ["clientId"]),
+  tailorPayments: defineTable(tailorPayment)
+    .index("by_orderId", ["orderId"])
+    .index("by_orderId_and_requestId", ["orderId", "requestId"]),
+  tailorRevenue: defineTable({
+    day: v.string(), currency, total: v.number(), count: v.number(),
+  }).index("by_day_and_currency", ["day", "currency"]),
+  tailorAiUsage: defineTable({ day: v.string(), count: v.number() }).index("by_day", ["day"]),
   users: defineTable({
     githubId: v.string(),
     name: v.string(),

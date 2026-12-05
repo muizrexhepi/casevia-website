@@ -8,7 +8,7 @@ import {
   internalMutation,
 } from "./_generated/server";
 import { components, internal } from "./_generated/api";
-import type { MutationCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { requireOwner } from "./users";
 import { settings, audit, notify, cancelFollowups } from "./helpers";
@@ -129,7 +129,11 @@ export const decide = mutation({
     return null;
   },
 });
-async function check(ctx: MutationCtx, d: Doc<"drafts">) {
+async function check(
+  ctx: MutationCtx | QueryCtx,
+  d: Doc<"drafts">,
+  now = Date.now(),
+) {
   const lead = await ctx.db.get(d.leadId);
   if (!lead) throw new ConvexError("Lead not found");
   const s = await settings(ctx);
@@ -175,10 +179,39 @@ async function check(ctx: MutationCtx, d: Doc<"drafts">) {
   });
   if (blocked) throw new ConvexError(blocked);
   if (!lead.email) throw new ConvexError("No verified recipient email");
-  if (!sendingWindow(Date.now(), s.timezone, s.sendStart, s.sendEnd))
-    throw new ConvexError("Outside configured sending hours");
+  if (!sendingWindow(now, s.timezone, s.sendStart, s.sendEnd))
+    throw new ConvexError(
+      `Sending is available ${String(s.sendStart).padStart(2, "0")}:00–${String(s.sendEnd).padStart(2, "0")}:00 (${s.timezone}). You can keep this draft approved for the next sending window.`,
+    );
   return { lead, s };
 }
+export const readiness = importedQuery({
+  args: { id: v.id("drafts"), now: v.number() },
+  returns: v.object({
+    block: v.union(v.string(), v.null()),
+    sender: v.string(),
+    replyTo: v.string(),
+  }),
+  handler: async (ctx, { id, now }) => {
+    await requireOwner(ctx);
+    const draft = await ctx.db.get(id);
+    if (!draft) throw new ConvexError("Draft not found");
+    let block: string | null = null;
+    try {
+      await check(ctx, draft, now);
+    } catch (error) {
+      if (!(error instanceof ConvexError) || typeof error.data !== "string")
+        throw error;
+      block = error.data;
+    }
+    return {
+      block,
+      sender:
+        process.env.CRM_FROM_EMAIL ?? "Muiz Rexhepi <mail@muizrexhepi.com>",
+      replyTo: process.env.CRM_REPLY_TO ?? "mail@muizrexhepi.com",
+    };
+  },
+});
 export async function queueApproved(
   ctx: MutationCtx,
   id: import("./_generated/dataModel").Id<"drafts">,
