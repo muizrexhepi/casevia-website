@@ -59,6 +59,7 @@ import type { Doc, Id } from "@/convex/_generated/dataModel";
 import type { FunctionReturnType } from "convex/server";
 import { stages, stageLabels, languages, type Stage } from "@/lib/crm/policy";
 import { defaultTargetProfile } from "@/lib/crm/targeting";
+import { crmErrorMessage } from "@/lib/crm/errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 type Snapshot = FunctionReturnType<typeof api.crm.snapshot>;
@@ -396,11 +397,7 @@ function Workspace({ section }: { section: string }) {
       await task();
       setToast(success);
     } catch (error) {
-      setToast(
-        error instanceof Error
-          ? error.message.split("Uncaught ConvexError: ").pop()!.split("\n")[0]
-          : "Action failed. Please retry.",
-      );
+      setToast(crmErrorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -2149,6 +2146,15 @@ function DraftEditor({
     send = useMutation(api.outbound.queueSend);
   const editable = ["draft", "approved", "rejected"].includes(d.status);
   const [dirty, setDirty] = useState(false);
+  const [checkTime, setCheckTime] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setCheckTime(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const readiness = useQuery(api.outbound.readiness, {
+    id: d._id,
+    now: checkTime,
+  });
   return (
     <>
       <div className="crm-card-heading">
@@ -2188,7 +2194,9 @@ function DraftEditor({
         <div className="crm-email-to">
           <span>To</span>
           <strong>{lead?.email || "No recipient email"}</strong>
-          <small>Reply-To: mail@muizrexhepi.com</small>
+          <small>
+            Reply-To: {readiness?.replyTo ?? "mail@muizrexhepi.com"}
+          </small>
         </div>
         <Field label="Subject">
           <Input
@@ -2221,6 +2229,25 @@ function DraftEditor({
             </option>
           </select>
         </Field>
+        {d.provider === "resend" && (
+          <div className="crm-info">
+            <Mail size={17} />
+            <div>
+              <p>From: {readiness?.sender ?? "Checking sender…"}</p>
+              <p>
+                Recipient permission:{" "}
+                {lead?.eligibility.replaceAll("_", " ") ?? "not recorded"}.{" "}
+                Resend is available for requested or opted-in email.
+              </p>
+              <Link
+                className="crm-text-link"
+                href={`/crm/leads?id=${d.leadId}`}
+              >
+                Review contact permission <ArrowRight size={14} />
+              </Link>
+            </div>
+          </div>
+        )}
         {d.kind === "proposal" ? (
           <>
             <div className="crm-form-grid">
@@ -2331,15 +2358,21 @@ function DraftEditor({
         </div>
         {d.status === "approved" && (
           <div className="crm-send-row">
-            <p>
-              <CheckCircle2 size={16} />
-              Revision {d.revision} approved. Sending still requires an eligible
-              channel.
+            <p role="status">
+              {readiness?.block ? (
+                <AlertCircle size={16} />
+              ) : (
+                <CheckCircle2 size={16} />
+              )}
+              {readiness?.block ??
+                (readiness
+                  ? `Revision ${d.revision} approved and ready to queue.`
+                  : "Checking send readiness…")}
             </p>
             <Button
               className="crm-primary"
               type="button"
-              disabled={dirty}
+              disabled={dirty || !readiness || !!readiness.block}
               onClick={() =>
                 void run(
                   () => send({ id: d._id }),

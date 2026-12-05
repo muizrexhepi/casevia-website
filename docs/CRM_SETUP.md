@@ -192,3 +192,10 @@ Research now reads at most 2 MB per original page instead of failing at 200 KB, 
 The internal jobs:retryOversizedSources maintenance pass retries only definite failures caused by the former limit, once per failed job and within normal budget controls. Uncertain work is never retried. Prior attempts remain visible as Retried/Closed and no longer inflate the attention count. All sends still require owner approval and an eligible configured provider; prospecting remains disconnected. Limits remain $5/day, $75/month and 20 AI jobs/day on Luna.
 
 54 tests, type check and lint pass, covering enterprise ingestion, a full excluded queue, independent source quotes, weak-opportunity rejection, inquiry restoration, contact extraction, large-page bounds and private-network redirects. Controlled live discovery found three independent-business candidates; their public original sites and live Luna research were checked. Suitability is an evidence-based screening decision, not a promise that a business wants to buy. Production rollout verification is recorded in the release handoff.
+
+
+## Shared backend and send troubleshooting (2026-12-05)
+
+Both CRM deployments also contain the Atelie tailoring backend. Preserve `tailor*` functions and tables, `lib/tailor/model.ts`, and the `tailorPassword`/`tailorUsername` authentication components in every Convex release. Do not deploy an older CRM-only schema over the shared deployment.
+
+Draft review shows an owner-only server readiness check. Resend requires genuine requested/opted-in permission recorded on the lead, exact saved-revision approval, a connected provider, and the configured sending hours. The queue mutation and worker recheck these independently; client readiness cannot authorize a send. In production, expected Convex error explanations are carried in `ConvexError.data`, not the redacted `Error.message`.

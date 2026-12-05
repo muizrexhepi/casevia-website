@@ -286,6 +286,58 @@ async function approvedFixture() {
   return { t, owner, ownerId, id, draft };
 }
 describe("approval and duplicate-send prevention", () => {
+  it("shows the same recipient-permission block before queuing without creating a send intent", async () => {
+    const { t, owner, id, draft } = await approvedFixture();
+    await owner.mutation(api.outbound.decide, { id: draft, approve: true });
+    await owner.mutation(api.crm.updateLead, {
+      id,
+      eligibility: "unknown",
+      permissionEvidence: "",
+    });
+    const readiness = await owner.query(api.outbound.readiness, {
+      id: draft,
+      now: Date.now(),
+    });
+    expect(readiness.block).toMatch(
+      /Resend.*recipient requested contact or opted in/,
+    );
+    await expect(
+      owner.mutation(api.outbound.queueSend, { id: draft }),
+    ).rejects.toThrow(readiness.block!);
+    expect(
+      await t.run((ctx) => ctx.db.query("sendIntents").take(5)),
+    ).toHaveLength(0);
+    expect(await t.run((ctx) => ctx.db.get(draft))).toMatchObject({
+      status: "approved",
+    });
+  });
+  it("allows approved requested Resend email and explains the configured sending window", async () => {
+    const { owner, draft } = await approvedFixture();
+    await owner.mutation(api.outbound.decide, { id: draft, approve: true });
+    expect(
+      (
+        await owner.query(api.outbound.readiness, {
+          id: draft,
+          now: Date.now(),
+        })
+      ).block,
+    ).toBeNull();
+    vi.setSystemTime(new Date("2026-12-05T17:58:00Z"));
+    const readiness = await owner.query(api.outbound.readiness, {
+      id: draft,
+      now: Date.now(),
+    });
+    expect(readiness.block).toMatch(/09:00–17:00.*Europe\/Skopje/);
+    await expect(
+      owner.mutation(api.outbound.queueSend, { id: draft }),
+    ).rejects.toThrow(readiness.block!);
+  });
+  it("protects send-readiness details behind owner authentication", async () => {
+    const { t, draft } = await approvedFixture();
+    await expect(
+      t.query(api.outbound.readiness, { id: draft, now: Date.now() }),
+    ).rejects.toThrow("Sign in required");
+  });
   it("requires saved revision approval and invalidates it on editing", async () => {
     const { owner, draft } = await approvedFixture();
     await expect(

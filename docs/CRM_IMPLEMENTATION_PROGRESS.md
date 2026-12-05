@@ -1,5 +1,15 @@
 # CRM implementation progress
 
+## Send error fix — 2026-12-05
+
+Production logs traced the reported `outbound:queueSend` error to missing recipient permission, before any send intent or Resend request. The approved Alpino draft remained unsent. The UI now reads `ConvexError.data`, shows the server send-readiness reason before queueing, links to contact permission, and explains the configured sending window. Queueing and worker claim still enforce the same approval and eligibility checks.
+
+The existing production Resend credential and verified domain were checked. One owner-only test to the existing Zoho business inbox was confirmed `delivered` by Resend. No prospect was contacted and no new provider or paid plan was activated.
+
+Convex development and production also serve the existing Atelie tailoring app. This release carries forward its unchanged backend modules, schema and authentication components from `71bdf41`; future CRM deployments must preserve them. The separate tailoring frontend and account remain unchanged.
+
+Validation: 63 tests, type check, lint and the Node 24 production build.
+
 ## Current release status — 2026-11-19
 
 **Live:** https://crm.muizrexhepi.com. Convex production is `nautical-tapir-784`; Vercel production is `knuckleclots-projects/casevia-io`. Custom-domain HTTPS and real owner sign-in are verified. Anonymous production backend access returns `Sign in required`.
